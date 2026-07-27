@@ -23,8 +23,8 @@ class SoftBody:
        
         # Tuned spring dynamics for high elasticity and smooth movement
         presets = {
-            "Jello": [450.0, 8.0, 1.0],        # Flexible & bouncier
-            "Memory Foam": [850.0, 18.0, 1.4]  # Slower response, high squish
+            "Jello": [220.0, 12.0, 1.0],       # Softer and calmer, but still springy
+            "Memory Foam": [300.0, 18.0, 1.4]  # Slower response, less violent
         }
         self.k, self.damping, self.mass = presets.get(preset, presets["Jello"])
        
@@ -235,16 +235,16 @@ class SoftBody:
         theta = math.atan2(a10 - a01, a00 + a11)
         cos_t, sin_t = math.cos(theta), math.sin(theta)
 
-        # Soft restoration bias: 0.08 lets objects squish on impact, then smoothly regain shape
-        restoration_stiffness = 0.08 
-        min_squish_ratio = 0.35      # Prevents nodes from collapsing inside out beyond 35% radius
+        # Softer restoration bias keeps the body calm and avoids violent shape oscillations
+        restoration_stiffness = 0.045
+        min_squish_ratio = 0.45
 
         # Step 2: Soft shape-restoration pass
         for i, p in enumerate(self.particles):
-            # Velocity clamping to stop high-speed drag explosions across large maps
+            # Velocity clamping keeps large impacts from turning into jitter or explosions
             vx = p.pos[0] - p.prev_pos[0]
             vy = p.pos[1] - p.prev_pos[1]
-            max_speed = 45.0
+            max_speed = 22.0
             speed_sq = vx * vx + vy * vy
             if speed_sq > max_speed * max_speed:
                 factor = max_speed / math.sqrt(speed_sq)

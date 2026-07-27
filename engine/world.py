@@ -12,7 +12,7 @@ class World:
         self.springs = []
         self.soft_bodies = []
         self.obstacles = []
-        self.gravity = [0.0, 500.0, 0.0] 
+        self.gravity = [0.0, 320.0, 0.0] 
         self.is_3d = False # Starts explicitly in 2D layout mode
         
         # Unique identification counter for unique pair hashing
@@ -78,6 +78,7 @@ class World:
             # Optimized Collision Pass
             self.update_spatial_grid()
             self.resolve_grid_collisions()
+            self.resolve_soft_body_collisions()
             
             for sb in self.soft_bodies: sb.maintain_volume()
 
@@ -110,6 +111,92 @@ class World:
                 elif p.pos[2] < back_wall:
                     p.pos[2] = back_wall
                     p.prev_pos[2] = back_wall + (p.pos[2] - p.prev_pos[2]) * bounce
+
+    def _soft_body_particle_radius(self, soft_body):
+        size = getattr(soft_body, "size", 80.0)
+        if soft_body.shape_type in ("circle", "sphere"):
+            return max(14.0, min(28.0, size * 0.28))
+        return max(12.0, min(24.0, size * 0.22))
+
+    def resolve_soft_body_collisions(self):
+        if len(self.soft_bodies) < 2:
+            return
+
+        for i in range(len(self.soft_bodies)):
+            body_a = self.soft_bodies[i]
+            if not body_a.particles:
+                continue
+            for j in range(i + 1, len(self.soft_bodies)):
+                body_b = self.soft_bodies[j]
+                if not body_b.particles:
+                    continue
+
+                radius_a = self._soft_body_particle_radius(body_a)
+                radius_b = self._soft_body_particle_radius(body_b)
+                min_dist = radius_a + radius_b
+                min_dist_sq = min_dist * min_dist
+
+                for p1 in body_a.particles:
+                    if p1.is_static:
+                        continue
+                    for p2 in body_b.particles:
+                        if p2.is_static:
+                            continue
+
+                        dx = p2.pos[0] - p1.pos[0]
+                        dy = p2.pos[1] - p1.pos[1]
+                        dz = p2.pos[2] - p1.pos[2] if self.is_3d else 0.0
+                        dist_sq = dx * dx + dy * dy + dz * dz
+
+                        if dist_sq >= min_dist_sq or dist_sq <= 0.0001:
+                            continue
+
+                        dist = math.sqrt(dist_sq)
+                        nx = dx / dist if dist > 0.0001 else 1.0
+                        ny = dy / dist if dist > 0.0001 else 0.0
+                        nz = dz / dist if self.is_3d and dist > 0.0001 else 0.0
+
+                        overlap = min_dist - dist
+                        push = min(overlap * 0.45, 12.0)
+
+                        if not p1.is_static:
+                            p1.pos[0] -= nx * push
+                            p1.pos[1] -= ny * push
+                            p1.prev_pos[0] -= nx * push * 0.35
+                            p1.prev_pos[1] -= ny * push * 0.35
+                            if self.is_3d:
+                                p1.pos[2] -= nz * push
+                                p1.prev_pos[2] -= nz * push * 0.35
+
+                        if not p2.is_static:
+                            p2.pos[0] += nx * push
+                            p2.pos[1] += ny * push
+                            p2.prev_pos[0] += nx * push * 0.35
+                            p2.prev_pos[1] += ny * push * 0.35
+                            if self.is_3d:
+                                p2.pos[2] += nz * push
+                                p2.prev_pos[2] += nz * push * 0.35
+
+                        v1x = p1.pos[0] - p1.prev_pos[0]
+                        v1y = p1.pos[1] - p1.prev_pos[1]
+                        v1z = p1.pos[2] - p1.prev_pos[2] if self.is_3d else 0.0
+                        v2x = p2.pos[0] - p2.prev_pos[0]
+                        v2y = p2.pos[1] - p2.prev_pos[1]
+                        v2z = p2.pos[2] - p2.prev_pos[2] if self.is_3d else 0.0
+                        rel_vel = (v2x - v1x) * nx + (v2y - v1y) * ny + (v2z - v1z) * nz
+
+                        if rel_vel < 0.0:
+                            impulse = min(-(1.08 + 0.05) * rel_vel * 0.25, 8.0)
+                            if not p1.is_static:
+                                p1.prev_pos[0] += nx * impulse
+                                p1.prev_pos[1] += ny * impulse
+                                if self.is_3d:
+                                    p1.prev_pos[2] += nz * impulse
+                            if not p2.is_static:
+                                p2.prev_pos[0] -= nx * impulse
+                                p2.prev_pos[1] -= ny * impulse
+                                if self.is_3d:
+                                    p2.prev_pos[2] -= nz * impulse
 
     def resolve_grid_collisions(self):
         """Resolves collisions using nearby grid cells instead of checking all pairs."""
