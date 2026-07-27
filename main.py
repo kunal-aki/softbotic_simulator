@@ -4,7 +4,6 @@ from engine.world import World
 from objects.soft_body import SoftBody
 from objects.obstacle import Obstacle
 
-
 pygame.init()
 WIDTH, HEIGHT = 1100, 750
 screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.RESIZABLE)
